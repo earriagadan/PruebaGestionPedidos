@@ -28,4 +28,14 @@ public static class ModuloPedidos
 
         return services;
     }
+
+    /// <summary>
+    /// Aplica las migraciones pendientes. Es adecuado con una sola instancia; en producción sería un paso del despliegue.
+    /// </summary>
+    public static async Task MigrarPedidosAsync(this IServiceProvider services, CancellationToken cancellationToken)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<PedidosDbContext>();
+        await db.Database.MigrateAsync(cancellationToken);
+    }
 }
