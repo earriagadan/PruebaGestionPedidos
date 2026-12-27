@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Pedidos.Contratos\Pedidos.Contratos.csproj" />
+    <ProjectReference Include="..\Pedidos.Dominio\Pedidos.Dominio.csproj" />
+  </ItemGroup>
+
+</Project>

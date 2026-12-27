@@ -1,0 +1,14 @@
+# Compilación
+[Bb]in/
+[Oo]bj/
+TestResults/
+
+# Entornos de desarrollo
+.vs/
+.vscode/
+.idea/
+*.user
+
+# Configuración local con credenciales
+.env
+appsettings.*.local.json
