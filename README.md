@@ -181,7 +181,7 @@ La API no reintenta una creación por su cuenta: si se perdió la respuesta de O
 - El listado muestra un resumen con el número de ítems, del pedido más reciente al más antiguo.
 - El tamaño de página va de 1 a 50 (10 por defecto). Una página posterior a la última devuelve una lista vacía.
 - El `POST` responde 201 sin cabecera `Location`, porque el alcance no incluye consultar un pedido por id.
-- Las fechas se guardan en UTC. Blazor las muestra en la zona horaria del navegador; el listado MVC, en UTC, porque se genera en el servidor.
+- Las fechas se guardan en UTC. Ambas vistas las muestran en la zona horaria del navegador; en MVC las convierte un script y, sin JavaScript, quedan en UTC.
 - "Confirmado" significa que el evento se procesó; no hay una confirmación de negocio adicional.
 
 ## Requisitos no cumplidos exactamente y limitaciones

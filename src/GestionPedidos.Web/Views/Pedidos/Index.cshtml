@@ -20,8 +20,7 @@
             <table>
                 <thead>
                     <tr>
-                        @* El servidor no conoce la zona horaria del navegador. *@
-                        <th scope="col">Fecha (UTC)</th>
+                        <th scope="col">Fecha</th>
                         <th scope="col">Cliente</th>
                         <th scope="col" class="numero">Ítems</th>
                         <th scope="col" class="numero">Total</th>
@@ -32,7 +31,7 @@
                     @foreach (var pedido in datos.Items)
                     {
                         <tr>
-                            <td>@pedido.FechaCreacion.ToString("g")</td>
+                            <td><time datetime="@(pedido.FechaCreacion.ToString("s"))Z">@pedido.FechaCreacion.ToString("g") UTC</time></td>
                             <td class="cliente">@pedido.Cliente</td>
                             <td class="numero">@pedido.CantidadItems</td>
                             <td class="numero">@pedido.Total.ToString("N2")</td>
@@ -54,5 +53,7 @@
                 <a asp-action="Index" asp-route-pagina="@(datos.Pagina + 1)">Siguiente</a>
             }
         </nav>
+
+        <script src="~/fechas.js" asp-append-version="true"></script>
     }
 </section>
