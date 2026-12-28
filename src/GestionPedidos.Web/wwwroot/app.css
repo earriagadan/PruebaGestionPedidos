@@ -3,7 +3,11 @@
 body { margin: 0; background: #f6f8fa; color: #1f2328; font: 16px/1.5 system-ui, sans-serif; }
 
 .cabecera { background: #fff; border-bottom: 1px solid var(--borde); padding: 1rem; }
-.cabecera h1 { max-width: 60rem; margin: 0 auto; font-size: 1.25rem; }
+.cabecera h1, .cabecera nav { max-width: 60rem; margin: 0 auto; }
+.cabecera h1 { font-size: 1.25rem; }
+.cabecera nav { display: flex; gap: 1rem; margin-top: .25rem; }
+a { color: var(--primario); }
+a[aria-current] { color: inherit; font-weight: 600; text-decoration: none; }
 .contenido { max-width: 60rem; margin: 0 auto; padding: 1rem; }
 section { background: #fff; border: 1px solid var(--borde); border-radius: 8px; padding: 1.25rem; margin-bottom: 1rem; }
 h2 { margin: 0 0 1rem; font-size: 1.1rem; }
