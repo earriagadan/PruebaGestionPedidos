@@ -13,37 +13,47 @@ Las respuestas de la parte teórica están en [respuestas.md](respuestas.md).
 
 ## Cómo levantar el proyecto
 
-**Requisitos:** Docker con Compose y el SDK de .NET 8 (8.0.400 o una versión 8.0 posterior). Deben estar libres los puertos 1521, 5080, 5090, 5672, 6379 y 15672.
+Con Docker y Compose basta un comando, desde la raíz del repositorio:
 
-Desde la raíz del repositorio:
+```
+docker compose up -d --build --wait
+```
 
-1. Inicia Oracle, Redis y RabbitMQ. El comando termina cuando los tres están listos. La primera vez descarga las imágenes.
+Construye la API y la Web, inicia todo en orden y termina cuando el sistema está listo. La primera vez descarga las imágenes. Deben estar libres los puertos 1521, 5080, 5090, 5672, 6379 y 15672.
+
+Abre <http://localhost:5090> y crea un pedido. Aparece como "Pendiente" y en 1 o 2 segundos pasa a "Confirmado".
+
+| Servicio | Dirección |
+|---|---|
+| Web, vista Blazor | <http://localhost:5090> |
+| Web, listado MVC | <http://localhost:5090/mvc/pedidos> |
+| API | <http://localhost:5080/api/pedidos> |
+| Estado del sistema | <http://localhost:5080/health> |
+| Panel de RabbitMQ | <http://localhost:15672> (usuario `pedidos`, contraseña `DevPassword123`) |
+
+`docker compose stop` detiene los contenedores y conserva los datos; `docker compose down` los elimina junto con los datos.
+
+### Ejecutarlo desde el código
+
+Requiere además el SDK de .NET 8 (8.0.400 o una versión 8.0 posterior). Si el sistema completo está en ejecución, detenlo antes para liberar los puertos.
+
+1. Inicia solo la infraestructura:
 
    ```
-   docker compose up -d --wait
+   docker compose up -d --wait oracle redis rabbitmq
    ```
 
-2. Inicia la API. Al arrancar crea las tablas mediante migraciones.
+2. Inicia la API, que crea las tablas al arrancar:
 
    ```
    dotnet run --project src/GestionPedidos.Api
    ```
 
-3. En otra terminal, inicia la Web.
+3. En otra terminal, inicia la Web:
 
    ```
    dotnet run --project src/GestionPedidos.Web
    ```
-
-4. Abre <http://localhost:5090> y crea un pedido. Aparece como "Pendiente" y en 1 o 2 segundos pasa a "Confirmado".
-
-| Servicio | Dirección |
-|---|---|
-| Web (Blazor) | <http://localhost:5090> |
-| API | <http://localhost:5080/api/pedidos> |
-| Panel de RabbitMQ | <http://localhost:15672> (usuario `pedidos`, contraseña `DevPassword123`) |
-
-`docker compose stop` detiene los contenedores y conserva los datos; `docker compose down` los elimina junto con los datos.
 
 ### Pruebas
 
@@ -52,7 +62,7 @@ dotnet test tests/Pedidos.Tests.Unitarias
 dotnet test tests/Pedidos.Tests.Integracion
 ```
 
-Las de integración requieren Docker y tardan poco más de un minuto. Usan contenedores propios con puertos aleatorios, así que no necesitan los del paso 1 ni alteran sus datos.
+Requieren el SDK de .NET 8. Las de integración necesitan también Docker y tardan poco más de un minuto; usan contenedores propios con puertos aleatorios, así que no alteran los datos del sistema.
 
 ### API
 
@@ -60,6 +70,7 @@ Las de integración requieren Docker y tardan poco más de un minuto. Usan conte
 |---|---|---|
 | `POST` | `/api/pedidos` | 201 con el pedido creado; 400 si no es válido |
 | `GET` | `/api/pedidos?pagina=1&tamanoPagina=10` | 200 con la página; 400 si los parámetros están fuera de rango |
+| `GET` | `/health` | 200 si está sano o degradado; 503 si Oracle no responde |
 
 ```json
 {
@@ -83,13 +94,13 @@ Las credenciales incluidas son solo para desarrollo local. Se reemplazan con var
 | `Api__Url` | Dirección de la API que usa la Web |
 | `PEDIDOS_ORACLE_PASSWORD`, `PEDIDOS_ORACLE_APP_USER`, `PEDIDOS_ORACLE_APP_PASSWORD`, `PEDIDOS_RABBITMQ_USER`, `PEDIDOS_RABBITMQ_PASSWORD` | Credenciales con las que Docker Compose crea los contenedores |
 
-Si cambias las credenciales de los contenedores, cambia también las cadenas de conexión de la API.
+Al ejecutar todo con Docker Compose, las cadenas de conexión se arman con esas mismas credenciales. Si ejecutas la API desde el código y las cambiaste, ajusta también sus cadenas de conexión.
 
 ## Cómo funciona
 
 ```mermaid
 flowchart LR
-    U[Navegador] --> W[Web<br/>Blazor Server]
+    U[Navegador] --> W[Web<br/>Blazor Server y MVC]
     W -- HTTP --> A[API]
     A -- pedido + evento,<br/>misma transacción --> O[(Oracle)]
     A -- listado --> R[(Redis)]
@@ -108,7 +119,7 @@ flowchart LR
 ```
 src/
   GestionPedidos.Api        Host HTTP: controladores y traducción de errores
-  GestionPedidos.Web        Interfaz; solo conoce los contratos y llama a la API por HTTP
+  GestionPedidos.Web        Interfaz Blazor y MVC; solo conoce los contratos y llama a la API por HTTP
   Modulos/Pedidos/
     Pedidos.Contratos       Lo único visible fuera del módulo: solicitudes, respuestas y evento
     Pedidos.Dominio         Reglas de negocio, sin dependencias
@@ -133,6 +144,19 @@ Las dependencias apuntan hacia el dominio. `Pedidos.Infraestructura` expone poco
 
 **Reintentos y dead-letter queue.** El mensaje se confirma (ack) después de guardar. Si falla, se reintenta 5 veces con esperas de 1, 2, 4, 8 y 16 segundos, y luego pasa a `pedidos.confirmacion.dlq`. Un mensaje ilegible va directo, porque reintentarlo no lo arregla.
 
+**Resiliencia ante caídas.** Cada dependencia se trata según lo que se pierde sin ella:
+
+| Si falla | Qué ocurre |
+|---|---|
+| Oracle al iniciar | La API lo espera al menos dos minutos antes de rendirse (Polly) |
+| Oracle en ejecución | La API responde 503 y el consumidor reintenta (Polly) |
+| RabbitMQ | Los pedidos se crean igual; los eventos esperan en el outbox y la reconexión es automática |
+| Redis | El listado se lee de Oracle |
+
+La API no reintenta una creación por su cuenta: si se perdió la respuesta de Oracle, no se sabe si el pedido quedó guardado.
+
+**Health checks con dos niveles.** Sin Oracle el sistema no sirve, así que `/health` responde 503. Sin Redis o RabbitMQ se pueden crear y listar pedidos: informa "Degraded" con 200, para que un orquestador no saque de circulación una API que aún funciona.
+
 **Caché con versión en la clave.** Cada página se guarda como `pedidos:v{versión}:p{página}:s{tamaño}` durante 60 segundos. Invalidar es incrementar la versión: una sola operación deja sin uso todas las páginas. La versión se lee antes de consultar Oracle, de modo que un pedido creado entre medio no deja un listado antiguo en la versión nueva. Se invalida al crear y al confirmar. Si Redis falla, se lee de Oracle.
 
 **El total se valida, no se corrige.** El servidor lo recalcula y rechaza el pedido si no coincide: corregirlo en silencio ocultaría un error de quien lo envía.
@@ -140,6 +164,10 @@ Las dependencias apuntan hacia el dominio. `Pedidos.Infraestructura` expone poco
 **Oracle compatible con 12c.** Paginación con `OFFSET/FETCH`, parámetros como bind variables, nombres de hasta 30 caracteres, montos en `NUMBER(18,2)` e identificadores en `RAW(16)`.
 
 **Blazor sin prerender ni reintento al crear.** Con prerender, la carga inicial se ejecutaría dos veces. Y si se pierde la respuesta de una creación, reintentar podría duplicar el pedido; la interfaz lo advierte y pide revisar el listado.
+
+**Listado MVC de solo lectura.** Muestra lo mismo que la tabla de Blazor usando controlador, modelo y vista Razor, y comparte el cliente HTTP. Crear pedidos queda solo en Blazor, para no duplicar el formulario.
+
+**Un Dockerfile para los dos hosts.** Comparten la compilación y cada uno es una etapa final distinta. Los contenedores usan un usuario sin privilegios, y Compose inicia la API solo cuando sus dependencias están sanas.
 
 **Pruebas de integración con contenedores.** Una base en memoria no reproduce los tipos, el SQL ni la concurrencia de Oracle, que es donde están los riesgos.
 
@@ -153,7 +181,7 @@ Las dependencias apuntan hacia el dominio. `Pedidos.Infraestructura` expone poco
 - El listado muestra un resumen con el número de ítems, del pedido más reciente al más antiguo.
 - El tamaño de página va de 1 a 50 (10 por defecto). Una página posterior a la última devuelve una lista vacía.
 - El `POST` responde 201 sin cabecera `Location`, porque el alcance no incluye consultar un pedido por id.
-- Las fechas se guardan en UTC y se muestran en la zona horaria del navegador.
+- Las fechas se guardan en UTC. Blazor las muestra en la zona horaria del navegador; el listado MVC, en UTC, porque se genera en el servidor.
 - "Confirmado" significa que el evento se procesó; no hay una confirmación de negocio adicional.
 
 ## Requisitos no cumplidos exactamente y limitaciones
@@ -162,13 +190,13 @@ Las dependencias apuntan hacia el dominio. `Pedidos.Infraestructura` expone poco
 
 **Limitaciones conocidas:**
 
-- Si Oracle no está disponible al iniciar, la API no arranca.
+- Si Oracle está muy lento o una tabla está bloqueada, la API espera sin límite. Probé `CommandTimeout`, pero el driver no interrumpe esa espera, así que no lo dejé. La Web deja de esperar a los 15 segundos.
 - Si Oracle cae por más de unos 30 segundos, los mensajes en proceso pueden terminar en la dead-letter queue. No hay reproceso automático: se vuelven a publicar desde el panel de RabbitMQ, en el exchange `pedidos.eventos` con la clave `order.created`.
 - Si Redis falla justo al invalidar, el listado puede quedar desactualizado hasta 60 segundos.
 - El publicador del outbox está pensado para una sola instancia de la API. Con varias habría publicaciones duplicadas, sin efecto doble gracias al consumidor idempotente.
 - Los eventos ya publicados no se eliminan del outbox.
 - Las migraciones se aplican al iniciar, lo que es adecuado para una sola instancia.
-- La vista Blazor se verificó a mano; no tiene pruebas automáticas.
+- Las vistas Blazor y MVC se verificaron a mano; no tienen pruebas automáticas.
 
 ## Qué haría distinto con más tiempo
 
