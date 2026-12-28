@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Oracle.EntityFrameworkCore.Infrastructure;
 using Pedidos.Aplicacion;
 using Pedidos.Infraestructura.Cache;
+using Pedidos.Infraestructura.Mensajeria;
 using Pedidos.Infraestructura.Persistencia;
 using StackExchange.Redis;
 
@@ -17,6 +18,7 @@ public static class ModuloPedidos
     {
         var cadenaOracle = ObtenerCadena(configuration, "Oracle");
         var cadenaRedis = ObtenerCadena(configuration, "Redis");
+        var cadenaRabbitMq = ObtenerCadena(configuration, "RabbitMq");
 
         services.AddDbContext<PedidosDbContext>(options => options.UseOracle(
             cadenaOracle,
@@ -29,7 +31,12 @@ public static class ModuloPedidos
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IPedidosRepositorio, PedidosRepositorio>();
         services.AddScoped<CrearPedido>();
+        services.AddScoped<ConfirmarPedido>();
         services.AddScoped<ListarPedidos>();
+
+        services.AddSingleton(new ConectorRabbitMq(cadenaRabbitMq));
+        services.AddHostedService<PublicadorOutbox>();
+        services.AddHostedService<OrderCreatedConsumer>();
 
         return services;
     }
