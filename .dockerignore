@@ -1,0 +1,7 @@
+*
+!global.json
+!nuget.config
+!Directory.Build.props
+!src
+**/bin
+**/obj
