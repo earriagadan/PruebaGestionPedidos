@@ -1,0 +1,125 @@
+@page "/"
+@* Sin prerender: con él, la carga inicial se ejecutaría dos veces, una para el HTML y otra al abrir el circuito. *@
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject PedidosApiCliente Api
+@inject IJSRuntime Js
+@implements IDisposable
+
+<PageTitle>Gestión de Pedidos</PageTitle>
+
+<section aria-labelledby="titulo-crear">
+    <h2 id="titulo-crear">Nuevo pedido</h2>
+    <CrearPedidoFormulario OnCreado="AlCrearAsync" />
+</section>
+
+<section aria-labelledby="titulo-listado">
+    <div class="titulo">
+        <h2 id="titulo-listado">Pedidos</h2>
+        <button type="button" class="secundario" @onclick="() => CargarAsync(_pagina)">Actualizar</button>
+    </div>
+
+    @if (_aviso is not null)
+    {
+        <p class="aviso exito" role="status">@_aviso</p>
+    }
+    @if (_error is not null)
+    {
+        <p class="aviso error" role="alert">@_error</p>
+    }
+    @if (_datos is not null)
+    {
+        <PedidosTabla Datos="_datos" ZonaHoraria="_zonaHoraria" OnCambiarPagina="CargarAsync" />
+    }
+    else if (_error is null)
+    {
+        <p>Cargando pedidos…</p>
+    }
+</section>
+
+@code {
+    private const int TamanoPagina = 10;
+    private const int MaximoRefrescos = 15;
+
+    private readonly PeriodicTimer _temporizador = new(TimeSpan.FromSeconds(2));
+    private CancellationTokenSource _carga = new();
+    private TimeZoneInfo _zonaHoraria = TimeZoneInfo.Utc;
+    private PedidosPagina? _datos;
+    private int _pagina = 1;
+    private int _refrescosRestantes;
+    private string? _aviso;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var zona = await Js.InvokeAsync<string>("obtenerZonaHoraria");
+        if (TimeZoneInfo.TryFindSystemTimeZoneById(zona, out var encontrada))
+        {
+            _zonaHoraria = encontrada;
+        }
+
+        await CargarAsync(_pagina);
+    }
+
+    /// <summary>
+    /// El pedido se confirma en segundo plano, así que la tabla se refresca sola mientras muestre pendientes. El
+    /// límite evita consultar indefinidamente si uno queda sin confirmar.
+    /// </summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        while (await _temporizador.WaitForNextTickAsync())
+        {
+            if (_refrescosRestantes > 0 && _datos?.Items.Any(p => p.Estado == "Pendiente") == true)
+            {
+                _refrescosRestantes--;
+                await ConsultarAsync();
+                StateHasChanged();
+            }
+        }
+    }
+
+    private async Task AlCrearAsync(PedidoResumen pedido)
+    {
+        await CargarAsync(1); // El más reciente queda en la primera página.
+        _aviso = $"Pedido de {pedido.Cliente} creado por {pedido.Total:N2}.";
+    }
+
+    private Task CargarAsync(int pagina)
+    {
+        _pagina = pagina;
+        _aviso = null;
+        _refrescosRestantes = MaximoRefrescos;
+        return ConsultarAsync();
+    }
+
+    private async Task ConsultarAsync()
+    {
+        // Solo interesa la última consulta: una respuesta atrasada no debe reemplazar a una más nueva.
+        _carga.Cancel();
+        _carga = new CancellationTokenSource();
+        var token = _carga.Token;
+
+        try
+        {
+            _datos = await Api.ListarAsync(_pagina, TamanoPagina, token);
+            _error = null;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
+        catch (PedidosApiException ex)
+        {
+            _error = ex.Message; // Se conservan los últimos datos mostrados.
+        }
+    }
+
+    public void Dispose()
+    {
+        _temporizador.Dispose();
+        _carga.Cancel();
+    }
+}
