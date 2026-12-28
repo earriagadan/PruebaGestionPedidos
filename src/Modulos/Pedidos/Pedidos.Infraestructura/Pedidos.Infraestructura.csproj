@@ -7,6 +7,7 @@
 
   <ItemGroup>
     <PackageReference Include="Oracle.EntityFrameworkCore" Version="8.23.26400" />
+    <PackageReference Include="StackExchange.Redis" Version="2.13.26" />
     <!-- Dependencias del driver de Oracle, fijadas porque las versiones que trae tienen vulnerabilidades conocidas. -->
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="8.0.2" />
     <PackageReference Include="System.Text.Json" Version="10.0.16" />

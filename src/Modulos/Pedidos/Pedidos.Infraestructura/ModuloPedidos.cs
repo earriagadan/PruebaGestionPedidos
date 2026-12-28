@@ -4,7 +4,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Oracle.EntityFrameworkCore.Infrastructure;
 using Pedidos.Aplicacion;
+using Pedidos.Infraestructura.Cache;
 using Pedidos.Infraestructura.Persistencia;
+using StackExchange.Redis;
 
 namespace Pedidos.Infraestructura;
 
@@ -13,13 +15,16 @@ public static class ModuloPedidos
 {
     public static IServiceCollection AddModuloPedidos(this IServiceCollection services, IConfiguration configuration)
     {
-        var cadenaOracle = configuration.GetConnectionString("Oracle")
-            ?? throw new InvalidOperationException("Falta la cadena de conexión 'ConnectionStrings:Oracle'.");
+        var cadenaOracle = ObtenerCadena(configuration, "Oracle");
+        var cadenaRedis = ObtenerCadena(configuration, "Redis");
 
         services.AddDbContext<PedidosDbContext>(options => options.UseOracle(
             cadenaOracle,
             // Evita sintaxis posterior a 19c, como los literales BOOLEAN de 23ai.
             oracle => oracle.UseOracleSQLCompatibility(OracleSQLCompatibility.DatabaseVersion19)));
+
+        services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(CrearOpcionesRedis(cadenaRedis)));
+        services.AddSingleton<IListadoPedidosCache, ListadoPedidosCache>();
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IPedidosRepositorio, PedidosRepositorio>();
@@ -30,12 +35,30 @@ public static class ModuloPedidos
     }
 
     /// <summary>
-    /// Aplica las migraciones pendientes. Es adecuado con una sola instancia; en producción sería un paso del despliegue.
+    /// Abre la conexión con Redis y aplica las migraciones pendientes. Migrar al iniciar es adecuado con una sola
+    /// instancia; en producción sería un paso del despliegue.
     /// </summary>
-    public static async Task MigrarPedidosAsync(this IServiceProvider services, CancellationToken cancellationToken)
+    public static async Task InicializarPedidosAsync(this IServiceProvider services, CancellationToken cancellationToken)
     {
+        // Se resuelve aquí para que la primera solicitud no pague el costo de conectar.
+        _ = services.GetRequiredService<IConnectionMultiplexer>();
+
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<PedidosDbContext>();
         await db.Database.MigrateAsync(cancellationToken);
+    }
+
+    private static string ObtenerCadena(IConfiguration configuration, string nombre) =>
+        configuration.GetConnectionString(nombre)
+            ?? throw new InvalidOperationException($"Falta la cadena de conexión 'ConnectionStrings:{nombre}'.");
+
+    private static ConfigurationOptions CrearOpcionesRedis(string cadena)
+    {
+        var opciones = ConfigurationOptions.Parse(cadena);
+        opciones.AbortOnConnectFail = false;              // La API inicia aunque Redis no esté; se reconecta sola.
+        opciones.BacklogPolicy = BacklogPolicy.FailFast;  // Sin conexión falla al instante, en vez de encolar.
+        opciones.ConnectTimeout = 2000;
+        opciones.AsyncTimeout = 1000;
+        return opciones;
     }
 }

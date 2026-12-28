@@ -6,6 +6,7 @@ namespace Pedidos.Aplicacion;
 
 public sealed class CrearPedido(
     IPedidosRepositorio repositorio,
+    IListadoPedidosCache cache,
     TimeProvider reloj,
     ILogger<CrearPedido> logger)
 {
@@ -19,6 +20,8 @@ public sealed class CrearPedido(
         logger.LogInformation(
             "Pedido {PedidoId} creado con {CantidadItems} ítems y total {Total}",
             pedido.Id, pedido.Items.Count, pedido.Total);
+
+        await cache.InvalidarAsync();
 
         return new PedidoResumen(
             pedido.Id,

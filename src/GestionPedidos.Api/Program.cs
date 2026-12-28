@@ -12,5 +12,5 @@ app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.MapControllers();
 
-await app.Services.MigrarPedidosAsync(app.Lifetime.ApplicationStopping);
+await app.Services.InicializarPedidosAsync(app.Lifetime.ApplicationStopping);
 await app.RunAsync();
