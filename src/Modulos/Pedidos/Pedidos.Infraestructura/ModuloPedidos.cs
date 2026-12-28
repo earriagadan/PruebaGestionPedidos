@@ -2,11 +2,14 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Oracle.EntityFrameworkCore.Infrastructure;
 using Pedidos.Aplicacion;
 using Pedidos.Infraestructura.Cache;
 using Pedidos.Infraestructura.Mensajeria;
 using Pedidos.Infraestructura.Persistencia;
+using Polly;
+using Polly.Retry;
 using StackExchange.Redis;
 
 namespace Pedidos.Infraestructura;
@@ -50,10 +53,33 @@ public static class ModuloPedidos
         // Se resuelve aquí para que la primera solicitud no pague el costo de conectar.
         _ = services.GetRequiredService<IConnectionMultiplexer>();
 
-        await using var scope = services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<PedidosDbContext>();
-        await db.Database.MigrateAsync(cancellationToken);
+        var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(ModuloPedidos));
+        await CrearEsperaOracle(logger).ExecuteAsync(
+            async token =>
+            {
+                await using var scope = services.CreateAsyncScope();
+                var db = scope.ServiceProvider.GetRequiredService<PedidosDbContext>();
+                await db.Database.MigrateAsync(token);
+            },
+            cancellationToken);
     }
+
+    /// <summary>Oracle tarda en iniciar: se le espera al menos dos minutos antes de darse por vencido.</summary>
+    private static ResiliencePipeline CrearEsperaOracle(ILogger logger) => new ResiliencePipelineBuilder()
+        .AddRetry(new RetryStrategyOptions
+        {
+            ShouldHandle = new PredicateBuilder().Handle<Exception>(FallosOracle.EsNoDisponible),
+            MaxRetryAttempts = 40,
+            Delay = TimeSpan.FromSeconds(3),
+            OnRetry = intento =>
+            {
+                logger.LogWarning(
+                    "Oracle no está disponible: {Motivo}. Se reintentará en {Espera}",
+                    intento.Outcome.Exception?.Message, intento.RetryDelay);
+                return ValueTask.CompletedTask;
+            }
+        })
+        .Build();
 
     private static string ObtenerCadena(IConfiguration configuration, string nombre) =>
         configuration.GetConnectionString(nombre)
