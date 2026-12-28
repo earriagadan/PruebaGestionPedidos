@@ -1,0 +1,51 @@
+@if (Datos.TotalRegistros == 0)
+{
+    <p>Todavía no hay pedidos.</p>
+}
+else
+{
+    <div class="desplazable">
+        <table>
+            <thead>
+                <tr>
+                    <th scope="col">Fecha</th>
+                    <th scope="col">Cliente</th>
+                    <th scope="col" class="numero">Ítems</th>
+                    <th scope="col" class="numero">Total</th>
+                    <th scope="col">Estado</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var pedido in Datos.Items)
+                {
+                    <tr @key="pedido.Id">
+                        <td>@TimeZoneInfo.ConvertTimeFromUtc(pedido.FechaCreacion, ZonaHoraria).ToString("g")</td>
+                        <td class="cliente">@pedido.Cliente</td>
+                        <td class="numero">@pedido.CantidadItems</td>
+                        <td class="numero">@pedido.Total.ToString("N2")</td>
+                        <td><span class="estado @pedido.Estado.ToLowerInvariant()">@pedido.Estado</span></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <nav class="paginacion" aria-label="Paginación">
+        <button type="button" class="secundario" disabled="@(Datos.Pagina <= 1)"
+                @onclick="() => OnCambiarPagina.InvokeAsync(Datos.Pagina - 1)">Anterior</button>
+        <span>Página @Datos.Pagina de @Datos.TotalPaginas · Total: @Datos.TotalRegistros</span>
+        <button type="button" class="secundario" disabled="@(Datos.Pagina >= Datos.TotalPaginas)"
+                @onclick="() => OnCambiarPagina.InvokeAsync(Datos.Pagina + 1)">Siguiente</button>
+    </nav>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public PedidosPagina Datos { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public TimeZoneInfo ZonaHoraria { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public EventCallback<int> OnCambiarPagina { get; set; }
+}

@@ -1,0 +1,201 @@
+@using System.Text.RegularExpressions
+@inject PedidosApiCliente Api
+@implements IDisposable
+
+<EditForm EditContext="_contexto" OnSubmit="EnviarAsync" novalidate>
+    <div class="campo">
+        <label for="cliente">Cliente</label>
+        <InputText id="cliente" @bind-Value="_formulario.Cliente" autocomplete="off" />
+        <ValidationMessage For="() => _formulario.Cliente" />
+    </div>
+
+    <fieldset>
+        <legend>Ítems</legend>
+        @foreach (var item in _formulario.Items)
+        {
+            <div class="item" @key="item">
+                <div class="campo">
+                    <label>
+                        Producto
+                        <InputText @bind-Value="item.Producto" autocomplete="off" />
+                    </label>
+                    <ValidationMessage For="() => item.Producto" />
+                </div>
+                <div class="campo">
+                    <label>
+                        Cantidad
+                        <InputNumber @bind-Value="item.Cantidad" min="1" ParsingErrorMessage="Ingresa un número entero." />
+                    </label>
+                    <ValidationMessage For="() => item.Cantidad" />
+                </div>
+                <div class="campo">
+                    <label>
+                        Precio unitario
+                        <InputNumber @bind-Value="item.PrecioUnitario" min="0" ParsingErrorMessage="Ingresa un número válido." />
+                    </label>
+                    <ValidationMessage For="() => item.PrecioUnitario" />
+                </div>
+                <button type="button" class="secundario" @onclick="() => QuitarItem(item)">Quitar</button>
+            </div>
+        }
+        <button type="button" class="secundario" @onclick="AgregarItem">Agregar ítem</button>
+    </fieldset>
+
+    <p class="total">Total: <strong>@(_formulario.Total?.ToString("N2") ?? "—")</strong></p>
+
+    @foreach (var mensaje in _erroresGenerales)
+    {
+        <p class="aviso error" role="alert">@mensaje</p>
+    }
+
+    <button type="submit" disabled="@_enviando">@(_enviando ? "Creando…" : "Crear pedido")</button>
+</EditForm>
+
+@code {
+    private PedidoFormulario _formulario = default!;
+    private EditContext _contexto = default!;
+    private ValidationMessageStore _mensajes = default!;
+    private List<string> _erroresGenerales = [];
+    private bool _enviando;
+
+    [Parameter, EditorRequired]
+    public EventCallback<PedidoResumen> OnCreado { get; set; }
+
+    protected override void OnInitialized() => Reiniciar();
+
+    private async Task EnviarAsync()
+    {
+        if (_enviando)
+        {
+            return; // Un segundo clic puede llegar antes de que el navegador deshabilite el botón.
+        }
+
+        LimpiarErrores();
+        if (_contexto.GetValidationMessages().Any())
+        {
+            return; // Quedan números que no se pudieron interpretar.
+        }
+
+        var request = _formulario.CrearRequest();
+        var errores = PedidoFormulario.Validar(request);
+        if (errores.Count > 0)
+        {
+            MostrarErrores(errores);
+            return;
+        }
+
+        _enviando = true;
+        PedidoResumen creado;
+        try
+        {
+            // Sin cancelación: salir de la página no debe dejar en duda si el pedido se creó.
+            creado = await Api.CrearAsync(request, CancellationToken.None);
+        }
+        catch (PedidosApiException ex)
+        {
+            if (ex.Errores.Count > 0)
+            {
+                MostrarErrores(ex.Errores);
+            }
+            else
+            {
+                _erroresGenerales.Add(ex.Message);
+            }
+
+            return;
+        }
+        finally
+        {
+            _enviando = false;
+        }
+
+        Reiniciar();
+        await OnCreado.InvokeAsync(creado);
+    }
+
+    private void AgregarItem()
+    {
+        _formulario.Items.Add(new ItemFormulario());
+        _erroresGenerales.Clear();
+    }
+
+    private void QuitarItem(ItemFormulario item)
+    {
+        _formulario.Items.Remove(item);
+        LimpiarErrores();
+    }
+
+    private void Reiniciar()
+    {
+        Dispose();
+        _formulario = new PedidoFormulario();
+        _contexto = new EditContext(_formulario);
+        _contexto.OnFieldChanged += AlCambiarCampo;
+        _mensajes = new ValidationMessageStore(_contexto);
+        _erroresGenerales = [];
+    }
+
+    private void AlCambiarCampo(object? origen, FieldChangedEventArgs args)
+    {
+        _mensajes.Clear(args.FieldIdentifier);
+        _contexto.NotifyValidationStateChanged();
+    }
+
+    private void LimpiarErrores()
+    {
+        _erroresGenerales.Clear();
+        _mensajes.Clear();
+        _contexto.NotifyValidationStateChanged();
+    }
+
+    /// <summary>Ubica cada error junto a su campo; los que no corresponden a uno visible se muestran al final.</summary>
+    private void MostrarErrores(IDictionary<string, string[]> errores)
+    {
+        foreach (var (ruta, mensajes) in errores)
+        {
+            if (BuscarCampo(ruta) is { } campo)
+            {
+                _mensajes.Add(campo, mensajes);
+            }
+            else
+            {
+                _erroresGenerales.AddRange(mensajes);
+            }
+        }
+
+        _contexto.NotifyValidationStateChanged();
+    }
+
+    private FieldIdentifier? BuscarCampo(string ruta)
+    {
+        if (ruta == "cliente")
+        {
+            return new FieldIdentifier(_formulario, nameof(PedidoFormulario.Cliente));
+        }
+
+        var partes = Regex.Match(ruta, @"^items\[(\d+)\]\.(\w+)$");
+        if (!partes.Success
+            || !int.TryParse(partes.Groups[1].Value, out var indice)
+            || indice >= _formulario.Items.Count)
+        {
+            return null;
+        }
+
+        var item = _formulario.Items[indice];
+        return partes.Groups[2].Value switch
+        {
+            "producto" => new FieldIdentifier(item, nameof(ItemFormulario.Producto)),
+            "cantidad" => new FieldIdentifier(item, nameof(ItemFormulario.Cantidad)),
+            "precioUnitario" => new FieldIdentifier(item, nameof(ItemFormulario.PrecioUnitario)),
+            _ => null
+        };
+    }
+
+    public void Dispose()
+    {
+        if (_contexto is not null)
+        {
+            _contexto.OnFieldChanged -= AlCambiarCampo;
+        }
+    }
+}

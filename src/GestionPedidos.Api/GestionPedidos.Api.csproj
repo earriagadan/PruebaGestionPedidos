@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="8.0.34" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Modulos\Pedidos\Pedidos.Aplicacion\Pedidos.Aplicacion.csproj" />
+    <ProjectReference Include="..\Modulos\Pedidos\Pedidos.Infraestructura\Pedidos.Infraestructura.csproj" />
+  </ItemGroup>
+
+</Project>

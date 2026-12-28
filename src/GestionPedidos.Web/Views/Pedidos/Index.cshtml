@@ -1,0 +1,59 @@
+@model ListadoPedidosViewModel
+@{
+    ViewData["Title"] = "Pedidos (MVC)";
+}
+
+<section aria-labelledby="titulo-listado">
+    <h2 id="titulo-listado">Pedidos</h2>
+
+    @if (Model.Error is not null)
+    {
+        <p class="aviso error" role="alert">@Model.Error</p>
+    }
+    else if (Model.Datos is { TotalRegistros: 0 })
+    {
+        <p>Todavía no hay pedidos.</p>
+    }
+    else if (Model.Datos is { } datos)
+    {
+        <div class="desplazable">
+            <table>
+                <thead>
+                    <tr>
+                        <th scope="col">Fecha</th>
+                        <th scope="col">Cliente</th>
+                        <th scope="col" class="numero">Ítems</th>
+                        <th scope="col" class="numero">Total</th>
+                        <th scope="col">Estado</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var pedido in datos.Items)
+                    {
+                        <tr>
+                            <td><time datetime="@(pedido.FechaCreacion.ToString("s"))Z">@pedido.FechaCreacion.ToString("g") UTC</time></td>
+                            <td class="cliente">@pedido.Cliente</td>
+                            <td class="numero">@pedido.CantidadItems</td>
+                            <td class="numero">@pedido.Total.ToString("N2")</td>
+                            <td><span class="estado @pedido.Estado.ToLowerInvariant()">@pedido.Estado</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <nav class="paginacion" aria-label="Paginación">
+            @if (datos.Pagina > 1)
+            {
+                <a asp-action="Index" asp-route-pagina="@(datos.Pagina - 1)">Anterior</a>
+            }
+            <span>Página @datos.Pagina de @datos.TotalPaginas · Total: @datos.TotalRegistros</span>
+            @if (datos.Pagina < datos.TotalPaginas)
+            {
+                <a asp-action="Index" asp-route-pagina="@(datos.Pagina + 1)">Siguiente</a>
+            }
+        </nav>
+
+        <script src="~/fechas.js" asp-append-version="true"></script>
+    }
+</section>
