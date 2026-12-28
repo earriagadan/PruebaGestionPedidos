@@ -7,6 +7,8 @@ internal sealed class PedidosDbContext(DbContextOptions<PedidosDbContext> option
 {
     public DbSet<Pedido> Pedidos => Set<Pedido>();
 
+    public DbSet<OutboxMensaje> Outbox => Set<OutboxMensaje>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(PedidosDbContext).Assembly);
 }

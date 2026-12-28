@@ -73,6 +73,7 @@ namespace Pedidos.Infraestructura.Persistencia.Migraciones
                         .HasColumnName("CLIENTE");
 
                     b.Property<string>("Estado")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .IsUnicode(false)
                         .HasColumnType("VARCHAR2(20 CHAR)")
@@ -102,6 +103,41 @@ namespace Pedidos.Infraestructura.Persistencia.Migraciones
 
                             t.HasCheckConstraint("CK_PEDIDOS_TOTAL", "TOTAL > 0");
                         });
+                });
+
+            modelBuilder.Entity("Pedidos.Infraestructura.Persistencia.OutboxMensaje", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<string>("Contenido")
+                        .IsRequired()
+                        .IsUnicode(false)
+                        .HasColumnType("VARCHAR2(2000 CHAR)")
+                        .HasColumnName("CONTENIDO");
+
+                    b.Property<DateTime>("FechaCreacion")
+                        .HasColumnType("TIMESTAMP(6)")
+                        .HasColumnName("FEC_CREACION");
+
+                    b.Property<DateTime?>("FechaPublicacion")
+                        .HasColumnType("TIMESTAMP(6)")
+                        .HasColumnName("FEC_PUBLICACION");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .IsUnicode(false)
+                        .HasColumnType("VARCHAR2(100 CHAR)")
+                        .HasColumnName("TIPO");
+
+                    b.HasKey("Id")
+                        .HasName("PK_OUTBOX_MENSAJES");
+
+                    b.HasIndex("FechaPublicacion", "FechaCreacion")
+                        .HasDatabaseName("IX_OUTBOX_PEND");
+
+                    b.ToTable("OUTBOX_MENSAJES", (string)null);
                 });
 
             modelBuilder.Entity("Pedidos.Dominio.ItemPedido", b =>

@@ -23,8 +23,9 @@ internal sealed class PedidoConfiguracion : IEntityTypeConfiguration<Pedido>
         builder.Property(p => p.Cliente).HasColumnName("CLIENTE")
             .HasColumnType($"VARCHAR2({Pedido.ClienteLargoMaximo} CHAR)").IsUnicode(false).IsRequired();
         builder.Property(p => p.Total).HasColumnName("TOTAL").HasColumnType("NUMBER(18,2)");
+        // Token de concurrencia: si dos procesos confirman a la vez, solo uno logra guardar.
         builder.Property(p => p.Estado).HasColumnName("ESTADO")
-            .HasColumnType("VARCHAR2(20 CHAR)").IsUnicode(false).HasConversion<string>();
+            .HasColumnType("VARCHAR2(20 CHAR)").IsUnicode(false).HasConversion<string>().IsConcurrencyToken();
         builder.Property(p => p.FechaCreacion).HasColumnName("FEC_CREACION")
             .HasColumnType("TIMESTAMP(6)").HasConversion<FechaUtcConverter>();
         builder.Property(p => p.FechaConfirmacion).HasColumnName("FEC_CONFIRMACION")

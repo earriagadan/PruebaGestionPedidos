@@ -15,7 +15,8 @@ public sealed class CrearPedido(
         var items = request.Items.Select(CrearItem).ToList();
         var pedido = Pedido.Crear(request.Cliente, items, request.Total, reloj.GetUtcNow().UtcDateTime);
 
-        await repositorio.CrearAsync(pedido, cancellationToken);
+        await repositorio.CrearAsync(
+            pedido, new OrderCreated(pedido.Id, pedido.FechaCreacion), cancellationToken);
 
         logger.LogInformation(
             "Pedido {PedidoId} creado con {CantidadItems} ítems y total {Total}",

@@ -7,11 +7,17 @@ namespace Pedidos.Infraestructura.Persistencia;
 
 internal sealed class PedidosRepositorio(PedidosDbContext db) : IPedidosRepositorio
 {
-    public async Task CrearAsync(Pedido pedido, CancellationToken cancellationToken)
+    public async Task CrearAsync(Pedido pedido, OrderCreated evento, CancellationToken cancellationToken)
     {
         db.Pedidos.Add(pedido);
-        await db.SaveChangesAsync(cancellationToken); // Pedido e ítems en una sola transacción.
+        db.Outbox.Add(OutboxMensaje.Desde(evento));
+        await db.SaveChangesAsync(cancellationToken); // Pedido, ítems y evento en una sola transacción.
     }
+
+    public Task<Pedido?> ObtenerAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Pedidos.SingleOrDefaultAsync(p => p.Id == id, cancellationToken);
+
+    public Task GuardarCambiosAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
 
     public async Task<PedidosPagina> ListarAsync(int pagina, int tamanoPagina, CancellationToken cancellationToken)
     {

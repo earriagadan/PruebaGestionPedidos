@@ -19,7 +19,7 @@ public class CrearPedidoTests
             _repositorio, _cache, new RelojFijo(Ahora), NullLogger<CrearPedido>.Instance);
 
     [Fact]
-    public async Task ConDatosValidos_GuardaElPedidoYDevuelveSuResumen()
+    public async Task ConDatosValidos_GuardaElPedidoConSuEventoYDevuelveElResumen()
     {
         var request = CrearRequest(new ItemPedidoRequest { Producto = "Teclado", Cantidad = 2, PrecioUnitario = 10m });
 
@@ -27,6 +27,7 @@ public class CrearPedidoTests
 
         await _repositorio.Received(1).CrearAsync(
             Arg.Is<Pedido>(p => p.Id == resumen.Id && p.Total == 20m && p.Items.Count == 1),
+            Arg.Is<OrderCreated>(e => e.PedidoId == resumen.Id && e.FechaCreacion == Ahora.UtcDateTime),
             Arg.Any<CancellationToken>());
         Assert.Equal("Pendiente", resumen.Estado);
         Assert.Equal(1, resumen.CantidadItems);
@@ -42,7 +43,7 @@ public class CrearPedidoTests
             () => _crearPedido.EjecutarAsync(request, CancellationToken.None));
 
         Assert.Equal("total", error.Campo);
-        await _repositorio.DidNotReceiveWithAnyArgs().CrearAsync(default!, default);
+        await _repositorio.DidNotReceiveWithAnyArgs().CrearAsync(default!, default!, default);
         await _cache.DidNotReceive().InvalidarAsync();
     }
 
@@ -77,7 +78,7 @@ public class CrearPedidoTests
 
         Received.InOrder(() =>
         {
-            _repositorio.CrearAsync(Arg.Any<Pedido>(), Arg.Any<CancellationToken>());
+            _repositorio.CrearAsync(Arg.Any<Pedido>(), Arg.Any<OrderCreated>(), Arg.Any<CancellationToken>());
             _cache.InvalidarAsync();
         });
     }
@@ -85,7 +86,7 @@ public class CrearPedidoTests
     [Fact]
     public async Task SiNoSePuedeGuardar_NoInvalidaElListado()
     {
-        _repositorio.CrearAsync(Arg.Any<Pedido>(), Arg.Any<CancellationToken>())
+        _repositorio.CrearAsync(Arg.Any<Pedido>(), Arg.Any<OrderCreated>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromException(new InvalidOperationException("Sin conexión")));
         var request = CrearRequest(new ItemPedidoRequest { Producto = "Teclado", Cantidad = 2, PrecioUnitario = 10m });
 
